@@ -104,7 +104,7 @@ DEFAULT_RULES = {
         "low_overlap": 0.08,          # 발화-응답 핵심어 겹침이 이보다 낮으면 '관련성 낮음'
         "stt_mismatch": 0.75,         # STT 결과 컬럼이 있을 때 발화와 유사도가 이보다 낮으면 인식 오류
         "always_review_types": [],
-        "always_review_grades": ["Critical"],  # 이 등급은 항상 검토 필요
+        "always_review_grades": [],  # 이 등급은 항상 검토 필요
         "review_cross_system": False,  # (규칙만 쓸 때) 관련시스템이 여러 개로 나오면 검토 필요로 표시
     },
 }
