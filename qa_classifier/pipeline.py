@@ -167,17 +167,20 @@ def _merge(rule_row: pd.Series, pr: dict, desc: str, rules: dict, issue_list: bo
 
 def run(df: pd.DataFrame, utt_col: str, resp_col: str, rules: dict,
         stt_col: str | None = None, issue_col: str | None = None, use_model: bool = True,
-        model=None, result_col: str | None = None, issue_list: bool = False) -> pd.DataFrame:
+        model=None, result_col: str | None = None, issue_list: bool = False,
+        _fail_rows: bool = False) -> pd.DataFrame:
     """원본 컬럼은 그대로 두고 분석·분류 결과 컬럼을 덧붙인 DataFrame을 반환.
 
     result_col(pass/fail)이 있으면 pass 행은 '정상'으로 두고 fail 행만 분류한다.
+    fail 행은 시험자가 이슈로 본 행이므로 이슈리스트처럼 '정상'으로 판정하지 않는다.
     issue_list=True(이슈리스트)면 모든 행이 이슈이므로 '정상'으로 판정하지 않는다.
     """
     if result_col:
         passed = df[result_col].astype(str).str.strip().str.lower().eq("pass")
         parts = []
         if (~passed).any():
-            parts.append(run(df[~passed], utt_col, resp_col, rules, stt_col, issue_col, use_model, model))
+            parts.append(run(df[~passed], utt_col, resp_col, rules, stt_col, issue_col, use_model, model,
+                             issue_list=True, _fail_rows=True))
         if passed.any():
             parts.append(_pass_rows(df[passed], utt_col, resp_col, issue_col))
         if not parts:
@@ -226,16 +229,18 @@ def run(df: pd.DataFrame, utt_col: str, resp_col: str, rules: dict,
         crossed = pd.Series([m != o for m, o in zip(merged_sys, res["관련시스템"])], index=res.index)
         res["관련시스템"] = merged_sys
 
-    if issue_list:   # 이슈리스트 행은 정상일 수 없다 (학습 모델을 끈 경우 등)
+    if issue_list:   # 이슈리스트·fail 행은 정상일 수 없다 (학습 모델을 끈 경우 등)
         ok = res["관련시스템"] == "정상"
         res.loc[ok, "관련시스템"] = "미분류"
-        res.loc[ok, "판단 근거"] = "이슈리스트 행이지만 문제점 기술이 없어 관련시스템을 판단할 수 없음"
+        res.loc[ok, "판단 근거"] = ("테스트 결과 fail이지만 비고(문제점)가 없어 관련시스템을 판단할 수 없음" if _fail_rows
+                                  else "이슈리스트 행이지만 문제점 기술이 없어 관련시스템을 판단할 수 없음")
         res.loc[ok, "신뢰도"] = 0.0
 
     need = ((res["신뢰도"] < p["review_threshold"])
             | res["관련시스템"].map(lambda v: any(t in str(v).split(", ") for t in p.get("always_review_types", [])))
             | res["등급"].isin(p.get("always_review_grades", []))
             | (res["관련시스템"] == "미분류")
+            | (_fail_rows & (descs.str.strip() == ""))   # 비고 없는 fail 행은 근거가 약해 항상 검토
             | review
             | (crossed & bool(p.get("review_cross_system", False))))
     res["검토 필요"] = need.map({True: "Y", False: "N"})
